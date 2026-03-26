@@ -7,15 +7,22 @@ router.get("/", async (_req, res) => {
     await poolConnect;
     const result = await pool.request().query(`
       SELECT
-        Id AS id,
-        VehicleNumber AS vehicleNumber,
-        Status AS status,
-        PdfUrl AS pdfUrl,
-        PdfName AS pdfName,
-        Photos AS photos,
-        CreatedAt AS created_at
-      FROM dbo.Vehicles
-      ORDER BY VehicleNumber
+        v.Id AS id,
+        v.VehicleNumber AS vehicleNumber,
+        v.Status AS status,
+        v.PdfUrl AS pdfUrl,
+        v.PdfName AS pdfName,
+        v.MaintenanceReason AS maintenanceReason,
+        v.MaintenanceEta AS maintenanceEta,
+        v.JobCardUrl AS jobCardUrl,
+        v.JobCardName AS jobCardName,
+        v.Photos AS photos,
+        v.CrmId AS crmId,
+        c.Name AS crmName,
+        v.CreatedAt AS created_at
+      FROM dbo.Vehicles v
+      LEFT JOIN dbo.Crms c ON c.Id = v.CrmId
+      ORDER BY v.VehicleNumber
     `);
 
     const rows = result.recordset.map((row) => ({
@@ -38,6 +45,11 @@ router.post("/", async (req, res) => {
       status = "in_hub",
       pdfDataUrl,
       pdfName,
+      maintenanceReason,
+      maintenanceEta,
+      jobCardDataUrl,
+      jobCardName,
+      crmId,
       photos = {},
     } = req.body;
 
@@ -52,11 +64,44 @@ router.post("/", async (req, res) => {
     request.input("status", sql.NVarChar(20), status);
     request.input("pdfUrl", sql.NVarChar(sql.MAX), pdfDataUrl || null);
     request.input("pdfName", sql.NVarChar(200), pdfName || null);
+    request.input(
+      "maintenanceReason",
+      sql.NVarChar(300),
+      maintenanceReason || null
+    );
+    request.input("maintenanceEta", sql.DateTime2, maintenanceEta || null);
+    request.input("jobCardUrl", sql.NVarChar(sql.MAX), jobCardDataUrl || null);
+    request.input("jobCardName", sql.NVarChar(200), jobCardName || null);
+    request.input("crmId", sql.NVarChar(50), crmId || null);
     request.input("photos", sql.NVarChar(sql.MAX), JSON.stringify(photos || {}));
 
     await request.query(`
-      INSERT INTO dbo.Vehicles (Id, VehicleNumber, Status, PdfUrl, PdfName, Photos)
-      VALUES (@id, @vehicleNumber, @status, @pdfUrl, @pdfName, @photos)
+      INSERT INTO dbo.Vehicles (
+        Id,
+        VehicleNumber,
+        Status,
+        PdfUrl,
+        PdfName,
+        MaintenanceReason,
+        MaintenanceEta,
+        JobCardUrl,
+        JobCardName,
+        Photos,
+        CrmId
+      )
+      VALUES (
+        @id,
+        @vehicleNumber,
+        @status,
+        @pdfUrl,
+        @pdfName,
+        @maintenanceReason,
+        @maintenanceEta,
+        @jobCardUrl,
+        @jobCardName,
+        @photos,
+        @crmId
+      )
     `);
 
     res.status(201).json({ message: "Vehicle created" });
@@ -69,7 +114,19 @@ router.post("/", async (req, res) => {
 router.patch("/:id", async (req, res) => {
   try {
     const { id } = req.params;
-    const { status, pdfDataUrl, pdfName, photos } = req.body;
+    const {
+      status,
+      pdfDataUrl,
+      pdfName,
+      maintenanceReason,
+      maintenanceEta,
+      jobCardDataUrl,
+      jobCardName,
+      crmId,
+      photos,
+    } = req.body;
+
+    const crmIdProvided = Object.prototype.hasOwnProperty.call(req.body, "crmId");
 
     await poolConnect;
     const request = pool.request();
@@ -77,6 +134,16 @@ router.patch("/:id", async (req, res) => {
     request.input("status", sql.NVarChar(20), status || null);
     request.input("pdfUrl", sql.NVarChar(sql.MAX), pdfDataUrl || null);
     request.input("pdfName", sql.NVarChar(200), pdfName || null);
+    request.input(
+      "maintenanceReason",
+      sql.NVarChar(300),
+      maintenanceReason || null
+    );
+    request.input("maintenanceEta", sql.DateTime2, maintenanceEta || null);
+    request.input("jobCardUrl", sql.NVarChar(sql.MAX), jobCardDataUrl || null);
+    request.input("jobCardName", sql.NVarChar(200), jobCardName || null);
+    request.input("crmId", sql.NVarChar(50), crmId || null);
+    request.input("crmIdProvided", sql.Bit, crmIdProvided ? 1 : 0);
     request.input(
       "photos",
       sql.NVarChar(sql.MAX),
@@ -89,6 +156,11 @@ router.patch("/:id", async (req, res) => {
         Status = COALESCE(@status, Status),
         PdfUrl = COALESCE(@pdfUrl, PdfUrl),
         PdfName = COALESCE(@pdfName, PdfName),
+        MaintenanceReason = COALESCE(@maintenanceReason, MaintenanceReason),
+        MaintenanceEta = COALESCE(@maintenanceEta, MaintenanceEta),
+        JobCardUrl = COALESCE(@jobCardUrl, JobCardUrl),
+        JobCardName = COALESCE(@jobCardName, JobCardName),
+        CrmId = CASE WHEN @crmIdProvided = 1 THEN @crmId ELSE CrmId END,
         Photos = COALESCE(@photos, Photos)
       WHERE Id = @id
     `);

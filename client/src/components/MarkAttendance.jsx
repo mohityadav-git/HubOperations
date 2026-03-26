@@ -6,6 +6,7 @@ import {
   fetchDrivers,
   fetchVehicles,
   fetchAttendance,
+  fetchCashCollections,
   upsertAttendance,
   updateDriver,
 } from "../localData";
@@ -25,6 +26,8 @@ function MarkAttendance() {
   const [exporting, setExporting] = useState(false);
 
   const [attendance, setAttendance] = useState([]);
+  const [blacklistedDrivers, setBlacklistedDrivers] = useState(() => new Set());
+  const [pendingByDriver, setPendingByDriver] = useState({});
 
   const [search, setSearch] = useState("");
 
@@ -85,6 +88,40 @@ function MarkAttendance() {
 
     setStatuses(map);
   }, [date, attendance, drivers]);
+
+  useEffect(() => {
+    const loadCash = async () => {
+      const selected = new Date(date);
+      if (Number.isNaN(selected.getTime())) return;
+      const prev = new Date(selected);
+      prev.setDate(prev.getDate() - 1);
+      const day = prev.toISOString().slice(0, 10);
+
+      try {
+        const rows = await fetchCashCollections({ from: day, to: day });
+        const blocked = new Set();
+        const pendingMap = {};
+        (rows || []).forEach((row) => {
+          const totalUber = Number(row.total_uber_collection || 0);
+          if (!Number.isFinite(totalUber) || totalUber <= 0) return;
+          const cashCollection = Number(row.cash_collection || 0);
+          const depositOnTid = Number(row.deposit_on_tid || 0);
+          const hold = cashCollection - depositOnTid;
+          const pending = cashCollection - depositOnTid - totalUber * 0.2;
+          if (hold > totalUber * 0.3) {
+            blocked.add(row.driver_id);
+            pendingMap[row.driver_id] = pending;
+          }
+        });
+        setBlacklistedDrivers(blocked);
+        setPendingByDriver(pendingMap);
+      } catch (err) {
+        console.error(err);
+      }
+    };
+
+    loadCash();
+  }, [date]);
 
   const summary = useMemo(() => {
     let present = 0;
@@ -510,6 +547,8 @@ function MarkAttendance() {
 
                   const hasVehicle = !!driver.assignedVehicle;
                   const isInactive = driver.isActive === false;
+                  const isBlacklisted = blacklistedDrivers.has(driver.id);
+                  const pendingAmount = pendingByDriver[driver.id];
 
                   return (
                     <tr key={driver.id} className={rowClass}>
@@ -562,47 +601,59 @@ function MarkAttendance() {
 
                       <td>
                         <div className="status-pill-row">
-                          <button
-                            type="button"
-                            disabled={!hasVehicle || isInactive}
-                            className={
-                              "status-pill " +
-                              (currentStatus === "pwc"
-                                ? "status-pill-active-pwc"
-                                : "")
-                            }
-                            onClick={() => setStatus(driver.id, "pwc")}
-                          >
-                            PWC
-                          </button>
+                          {isBlacklisted ? (
+                            <button
+                              type="button"
+                              disabled
+                              className="status-pill status-pill-active-blacklisted"
+                            >
+                              Cash Pending{Number.isFinite(pendingAmount) ? `: ${pendingAmount.toFixed(2)}` : ""}
+                            </button>
+                          ) : (
+                            <>
+                              <button
+                                type="button"
+                                disabled={!hasVehicle || isInactive}
+                                className={
+                                  "status-pill " +
+                                  (currentStatus === "pwc"
+                                    ? "status-pill-active-pwc"
+                                    : "")
+                                }
+                                onClick={() => setStatus(driver.id, "pwc")}
+                              >
+                                PWC
+                              </button>
 
-                          <button
-                            type="button"
-                            disabled={isInactive}
-                            className={
-                              "status-pill " +
-                              (currentStatus === "present"
-                                ? "status-pill-active-present"
-                                : "")
-                            }
-                            onClick={() => setStatus(driver.id, "present")}
-                          >
-                            Present
-                          </button>
+                              <button
+                                type="button"
+                                disabled={isInactive}
+                                className={
+                                  "status-pill " +
+                                  (currentStatus === "present"
+                                    ? "status-pill-active-present"
+                                    : "")
+                                }
+                                onClick={() => setStatus(driver.id, "present")}
+                              >
+                                Present
+                              </button>
 
-                          <button
-                            type="button"
-                            disabled={isInactive}
-                            className={
-                              "status-pill " +
-                              (currentStatus === "leave"
-                                ? "status-pill-active-leave"
-                                : "")
-                            }
-                            onClick={() => setStatus(driver.id, "leave")}
-                          >
-                            Leave
-                          </button>
+                              <button
+                                type="button"
+                                disabled={isInactive}
+                                className={
+                                  "status-pill " +
+                                  (currentStatus === "leave"
+                                    ? "status-pill-active-leave"
+                                    : "")
+                                }
+                                onClick={() => setStatus(driver.id, "leave")}
+                              >
+                                Leave
+                              </button>
+                            </>
+                          )}
                         </div>
                       </td>
                     </tr>

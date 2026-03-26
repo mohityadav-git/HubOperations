@@ -11,15 +11,33 @@ CREATE TABLE dbo.Drivers (
 CREATE UNIQUE INDEX IX_Drivers_AssignedVehicle
   ON dbo.Drivers(AssignedVehicle) WHERE AssignedVehicle IS NOT NULL;
 
+CREATE TABLE dbo.Crms (
+  Id NVARCHAR(50) NOT NULL PRIMARY KEY,
+  Name NVARCHAR(100) NOT NULL,
+  PhoneNumber NVARCHAR(20) NULL,
+  IsActive BIT NOT NULL DEFAULT 1,
+  CreatedAt DATETIME2 NOT NULL DEFAULT SYSDATETIME()
+);
+
 CREATE TABLE dbo.Vehicles (
   Id NVARCHAR(50) NOT NULL PRIMARY KEY,
   VehicleNumber NVARCHAR(30) NOT NULL UNIQUE,
   Status NVARCHAR(20) NOT NULL DEFAULT 'in_hub',
   PdfUrl NVARCHAR(MAX) NULL,
   PdfName NVARCHAR(200) NULL,
+  MaintenanceReason NVARCHAR(300) NULL,
+  MaintenanceEta DATETIME2 NULL,
+  JobCardUrl NVARCHAR(MAX) NULL,
+  JobCardName NVARCHAR(200) NULL,
   Photos NVARCHAR(MAX) NULL,
+  CrmId NVARCHAR(50) NULL,
   CreatedAt DATETIME2 NOT NULL DEFAULT SYSDATETIME()
 );
+
+ALTER TABLE dbo.Vehicles
+  ADD CONSTRAINT FK_Vehicles_Crms
+  FOREIGN KEY (CrmId) REFERENCES dbo.Crms(Id)
+  ON DELETE SET NULL;
 
 CREATE TABLE dbo.Attendance (
   Id INT IDENTITY(1,1) PRIMARY KEY,
@@ -58,3 +76,101 @@ CREATE TABLE dbo.IssuedItems (
   UpdatedAt DATETIME2 NOT NULL DEFAULT SYSDATETIME(),
   CONSTRAINT FK_IssuedItems_Drivers FOREIGN KEY (DriverId) REFERENCES dbo.Drivers(Id)
 );
+
+CREATE TABLE dbo.DriverPayouts (
+  Id INT IDENTITY(1,1) PRIMARY KEY,
+  DriverId NVARCHAR(50) NOT NULL,
+  FromDate DATE NOT NULL,
+  ToDate DATE NOT NULL,
+  DaysOnline INT NULL,
+  Rating DECIMAL(4,2) NULL,
+  AcceptanceRate DECIMAL(5,2) NULL,
+  CancellationRate DECIMAL(5,2) NULL,
+  DcCount INT NULL,
+  DircCount INT NULL,
+  TotalLoginHours DECIMAL(10,2) NULL,
+  TripsDone INT NULL,
+  RentalTrips INT NULL,
+  TotalTrips INT NULL,
+  UberEarning DECIMAL(18,2) NULL,
+  TripBasedRevenue DECIMAL(18,2) NULL,
+  OtherRevenue DECIMAL(18,2) NULL,
+  GrossRevenue DECIMAL(18,2) NULL,
+  SharePercent DECIMAL(5,2) NULL,
+  DriverPartnerShare DECIMAL(18,2) NULL,
+  Tip DECIMAL(18,2) NULL,
+  JoiningBonus DECIMAL(18,2) NULL,
+  Referral DECIMAL(18,2) NULL,
+  AttendanceBonus DECIMAL(18,2) NULL,
+  TripIncentive DECIMAL(18,2) NULL,
+  Adjustments DECIMAL(18,2) NULL,
+  TrafficChallan DECIMAL(18,2) NULL,
+  Uniform DECIMAL(18,2) NULL,
+  SecurityDeposit DECIMAL(18,2) NULL,
+  AccidentalCharges DECIMAL(18,2) NULL,
+  ArPenalty DECIMAL(18,2) NULL,
+  Dco DECIMAL(18,2) NULL,
+  OtherPenalty DECIMAL(18,2) NULL,
+  Advance DECIMAL(18,2) NULL,
+  LastMonthNegativeBalance DECIMAL(18,2) NULL,
+  SdHomeAllocation DECIMAL(18,2) NULL,
+  Tds DECIMAL(18,2) NULL,
+  DcDircPenalty DECIMAL(18,2) NULL,
+  LessTripPenalty DECIMAL(18,2) NULL,
+  LessLoginHrPenalty DECIMAL(18,2) NULL,
+  UberCashCollected DECIMAL(18,2) NULL,
+  ExcessPayoutRecovery DECIMAL(18,2) NULL,
+  PettyCashAdvanceTaken DECIMAL(18,2) NULL,
+  UpiDeposited DECIMAL(18,2) NULL,
+  TidDeposited DECIMAL(18,2) NULL,
+  CashDeposited DECIMAL(18,2) NULL,
+  TollCredit DECIMAL(18,2) NULL,
+  ParkingCredit DECIMAL(18,2) NULL,
+  MiscCredit DECIMAL(18,2) NULL,
+  Cng DECIMAL(18,2) NULL,
+  FuelUsedHpCard DECIMAL(18,2) NULL,
+  CreditAdjustment DECIMAL(18,2) NULL,
+  TollRefund DECIMAL(18,2) NULL,
+  DebitAdjustment DECIMAL(18,2) NULL,
+  TotalIncome DECIMAL(18,2) NULL,
+  TotalDeduction DECIMAL(18,2) NULL,
+  NetPayable DECIMAL(18,2) NULL,
+  TotalRemainingCash DECIMAL(18,2) NULL,
+  TotalCashWithDriver DECIMAL(18,2) NULL,
+  CreatedAt DATETIME2 NOT NULL DEFAULT SYSDATETIME(),
+  UpdatedAt DATETIME2 NOT NULL DEFAULT SYSDATETIME(),
+  CONSTRAINT FK_DriverPayouts_Drivers FOREIGN KEY (DriverId) REFERENCES dbo.Drivers(Id),
+  CONSTRAINT UQ_DriverPayouts UNIQUE (DriverId, FromDate, ToDate)
+);
+
+CREATE TABLE dbo.CashCollections (
+  Id INT IDENTITY(1,1) PRIMARY KEY,
+  DriverId NVARCHAR(50) NOT NULL,
+  [Date] DATE NOT NULL,
+  TotalUberCollection DECIMAL(18,2) NULL,
+  CashCollection DECIMAL(18,2) NULL,
+  Cng DECIMAL(18,2) NULL,
+  DepositOnTid DECIMAL(18,2) NULL,
+  CreatedAt DATETIME2 NOT NULL DEFAULT SYSDATETIME(),
+  UpdatedAt DATETIME2 NOT NULL DEFAULT SYSDATETIME(),
+  CONSTRAINT FK_CashCollections_Drivers FOREIGN KEY (DriverId) REFERENCES dbo.Drivers(Id),
+  CONSTRAINT UQ_CashCollections UNIQUE (DriverId, [Date])
+);
+
+CREATE TABLE dbo.QualityChecks (
+  Id INT IDENTITY(1,1) PRIMARY KEY,
+  VehicleId NVARCHAR(50) NOT NULL,
+  VehicleNumber NVARCHAR(30) NOT NULL,
+  [Date] DATE NOT NULL,
+  Water BIT NOT NULL DEFAULT 0,
+  Umbrella BIT NOT NULL DEFAULT 0,
+  TissueBox BIT NOT NULL DEFAULT 0,
+  Tissue BIT NOT NULL DEFAULT 0,
+  Dangler BIT NOT NULL DEFAULT 0,
+  BrandingLogo BIT NOT NULL DEFAULT 0,
+  DamageNotes NVARCHAR(500) NULL,
+  CreatedAt DATETIME2 NOT NULL DEFAULT SYSDATETIME(),
+  CONSTRAINT FK_QualityChecks_Vehicles FOREIGN KEY (VehicleId) REFERENCES dbo.Vehicles(Id)
+);
+
+CREATE INDEX IX_QualityChecks_VehicleDate ON dbo.QualityChecks(VehicleId, [Date]);

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import * as XLSX from "xlsx";
-import { fetchVehicles } from "../localData";
+import { fetchCrms, fetchVehicles } from "../localData";
 import {
   ResponsiveContainer,
   BarChart,
@@ -26,12 +26,18 @@ function VehicleDashboard() {
   const [vehicles, setVehicles] = useState([]);
   const [fromEmployee, setFromEmployee] = useState("");
   const [toEmployee, setToEmployee] = useState("");
+  const [crms, setCrms] = useState([]);
+  const [crmFilter, setCrmFilter] = useState("all");
 
   useEffect(() => {
     const load = async () => {
       try {
-        const list = await fetchVehicles();
+        const [list, crmList] = await Promise.all([
+          fetchVehicles(),
+          fetchCrms(),
+        ]);
         setVehicles(list || []);
+        setCrms(crmList || []);
       } catch (err) {
         console.error(err);
         alert("Failed to load vehicle dashboard data.");
@@ -41,9 +47,17 @@ function VehicleDashboard() {
     load();
   }, []);
 
+  const filteredVehicles = useMemo(() => {
+    if (crmFilter === "all") return vehicles;
+    if (crmFilter === "unassigned") {
+      return vehicles.filter((v) => !v.crmId);
+    }
+    return vehicles.filter((v) => v.crmId === crmFilter);
+  }, [vehicles, crmFilter]);
+
   const statusCounts = useMemo(() => {
     const counts = {
-      total: vehicles.length,
+      total: filteredVehicles.length,
       on_road: 0,
       in_hub: 0,
       maintenance: 0,
@@ -51,13 +65,13 @@ function VehicleDashboard() {
       home_operated: 0,
     };
 
-    vehicles.forEach((v) => {
+    filteredVehicles.forEach((v) => {
       const key = v.status || "in_hub";
       counts[key] = (counts[key] || 0) + 1;
     });
 
     return counts;
-  }, [vehicles]);
+  }, [filteredVehicles]);
 
   const chartData = useMemo(() => {
     return Object.entries(STATUS_LABELS).map(([key, label]) => ({
@@ -147,7 +161,7 @@ function VehicleDashboard() {
       <div className="card" style={{ border: "none", boxShadow: "none" }}>
         <div className="chart-title">Status Overview</div>
         <div className="chart-subtitle">Current vehicle counts by status</div>
-        {vehicles.length === 0 ? (
+        {filteredVehicles.length === 0 ? (
           <div className="chart-empty">No vehicles found.</div>
         ) : (
           <div style={{ width: "100%", height: 340, marginTop: 8 }}>
@@ -175,6 +189,30 @@ function VehicleDashboard() {
             </ResponsiveContainer>
           </div>
         )}
+      </div>
+
+      <div className="card">
+        <div className="form-grid">
+          <div className="form-field">
+            <label className="form-label">CRM Filter</label>
+            <select
+              className="form-select"
+              value={crmFilter}
+              onChange={(e) => setCrmFilter(e.target.value)}
+            >
+              <option value="all">All CRMs</option>
+              <option value="unassigned">Unassigned</option>
+              {crms.map((crm) => (
+                <option key={crm.id} value={crm.id}>
+                  {crm.name}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+        <div style={{ fontSize: "0.8rem", color: "#6b7280", marginTop: 8 }}>
+          Dashboard stats and chart update based on CRM selection.
+        </div>
       </div>
 
       <div className="card">

@@ -4,11 +4,14 @@ const NAV_LINKS = [
   { key: "mark", label: "Attendance" },
   { key: "drivers", label: "Drivers" },
   { key: "vehicles", label: "Vehicles" },
+  { key: "maintenance", label: "Maintenance" },
   { key: "collection", label: "Collection" },
   { key: "cash-collection", label: "Cash Collection" },
   { key: "penalty", label: "Penalty" },
   { key: "driver-payout", label: "Driver Payout" },
   { key: "issued-items", label: "Issued Items" },
+  { key: "crm", label: "CRM" },
+  { key: "quality-check", label: "Quality Check" },
 ];
 
 function Navbar({ activeTab, onChangeTab }) {

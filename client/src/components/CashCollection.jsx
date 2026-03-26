@@ -1,11 +1,16 @@
-import { useEffect, useMemo, useState } from "react";
-import { fetchDrivers } from "../localData";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { fetchDrivers, fetchCashCollections, upsertCashCollection } from "../localData";
 
 function CashCollection() {
   const [drivers, setDrivers] = useState([]);
   const [entries, setEntries] = useState({});
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(false);
+  const [date, setDate] = useState(() => {
+    const d = new Date();
+    return d.toISOString().slice(0, 10);
+  });
+  const saveTimers = useRef({});
 
   useEffect(() => {
     const load = async () => {
@@ -20,22 +25,62 @@ function CashCollection() {
       } catch (err) {
         console.error(err);
         alert("Failed to load drivers for cash collection.");
+      }
+
+      try {
+        const cashRows = await fetchCashCollections({ from: date, to: date });
+        const map = {};
+        (cashRows || []).forEach((row) => {
+          map[row.driver_id] = {
+            ...row,
+            totalUberCollection: row.total_uber_collection,
+            cashCollection: row.cash_collection,
+            depositOnTid: row.deposit_on_tid,
+            cng: row.cng,
+            pending: row.pending,
+          };
+        });
+        setEntries(map);
+      } catch (err) {
+        console.error(err);
+        alert("Failed to load cash collection data.");
       } finally {
         setLoading(false);
       }
     };
 
     load();
-  }, []);
+  }, [date]);
 
-  const handleEntryChange = (driverId, field, value) => {
-    setEntries((prev) => ({
-      ...prev,
-      [driverId]: {
-        ...(prev[driverId] || {}),
-        [field]: value,
-      },
-    }));
+  const scheduleSave = (driverId, nextEntry) => {
+    if (saveTimers.current[driverId]) {
+      clearTimeout(saveTimers.current[driverId]);
+    }
+    saveTimers.current[driverId] = setTimeout(async () => {
+      try {
+        const totalUberCollection = getNumber(nextEntry.totalUberCollection);
+        const cashCollection = getNumber(nextEntry.cashCollection);
+        const depositOnTid = getNumber(nextEntry.depositOnTid);
+        const payload = {
+          driver_id: driverId,
+          date,
+          total_uber_collection: totalUberCollection,
+          cash_collection: cashCollection,
+          deposit_on_tid: depositOnTid,
+        };
+        const saved = await upsertCashCollection(payload);
+        setEntries((prev) => ({
+          ...prev,
+          [driverId]: {
+            ...prev[driverId],
+            ...saved,
+          },
+        }));
+      } catch (err) {
+        console.error(err);
+        alert("Failed to save cash collection.");
+      }
+    }, 600);
   };
 
   const rows = useMemo(() => {
@@ -59,6 +104,20 @@ function CashCollection() {
     <>
       <h2 className="page-title">Cash Collection</h2>
 
+      <div className="card" style={{ marginBottom: 14 }}>
+        <div className="form-grid">
+          <div className="form-field" style={{ maxWidth: 220 }}>
+            <label className="form-label">Date</label>
+            <input
+              type="date"
+              className="form-input"
+              value={date}
+              onChange={(e) => setDate(e.target.value)}
+            />
+          </div>
+        </div>
+      </div>
+
       <div className="card" style={{ padding: "16px" }}>
         <input
           type="text"
@@ -78,26 +137,28 @@ function CashCollection() {
                 <th>Name</th>
                 <th>Mobile</th>
                 <th>Vehicle</th>
-                <th>Uber Collection</th>
-                <th>Deposit On TID</th>
+                <th>Total Uber Collection</th>
+                <th>Cash Collection</th>
                 <th>CNG</th>
+                <th>Deposit On TID</th>
                 <th>Pending</th>
               </tr>
             </thead>
             <tbody>
               {!rows.length ? (
                 <tr className="empty-row">
-                  <td colSpan={8}>
+                  <td colSpan={9}>
                     {loading ? "Loading..." : "No drivers found."}
                   </td>
                 </tr>
               ) : (
                 rows.map((driver, index) => {
                   const entry = entries[driver.id] || {};
-                  const uber = getNumber(entry.uberCollection);
-                  const deposit = getNumber(entry.depositOnTid);
-                  const cng = getNumber(entry.cng);
-                  const pending = uber - deposit - cng;
+                  const totalUber = getNumber(entry.totalUberCollection);
+                  const cashCollection = getNumber(entry.cashCollection);
+                  const depositOnTid = getNumber(entry.depositOnTid);
+                  const cng = totalUber * 0.2;
+                  const pending = cashCollection - depositOnTid - cng;
 
                   return (
                     <tr key={driver.id}>
@@ -109,13 +170,17 @@ function CashCollection() {
                         <input
                           type="number"
                           className="form-input"
-                          value={entry.uberCollection || ""}
+                          value={entry.totalUberCollection ?? ""}
                           onChange={(e) =>
-                            handleEntryChange(
-                              driver.id,
-                              "uberCollection",
-                              e.target.value
-                            )
+                            setEntries((prev) => {
+                              const next = {
+                                ...(prev[driver.id] || {}),
+                                totalUberCollection: e.target.value,
+                              };
+                              const updated = { ...prev, [driver.id]: next };
+                              scheduleSave(driver.id, next);
+                              return updated;
+                            })
                           }
                           placeholder="0"
                         />
@@ -124,34 +189,47 @@ function CashCollection() {
                         <input
                           type="number"
                           className="form-input"
-                          value={entry.depositOnTid || ""}
+                          value={entry.cashCollection ?? ""}
                           onChange={(e) =>
-                            handleEntryChange(
-                              driver.id,
-                              "depositOnTid",
-                              e.target.value
-                            )
+                            setEntries((prev) => {
+                              const next = {
+                                ...(prev[driver.id] || {}),
+                                cashCollection: e.target.value,
+                              };
+                              const updated = { ...prev, [driver.id]: next };
+                              scheduleSave(driver.id, next);
+                              return updated;
+                            })
                           }
                           placeholder="0"
                         />
                       </td>
                       <td>
+                        <div style={{ fontWeight: 700 }}>
+                          {Number.isFinite(cng) ? cng.toFixed(2) : "0"}
+                        </div>
+                      </td>
+                      <td>
                         <input
                           type="number"
                           className="form-input"
-                          value={entry.cng || ""}
+                          value={entry.depositOnTid ?? ""}
                           onChange={(e) =>
-                            handleEntryChange(
-                              driver.id,
-                              "cng",
-                              e.target.value
-                            )
+                            setEntries((prev) => {
+                              const next = {
+                                ...(prev[driver.id] || {}),
+                                depositOnTid: e.target.value,
+                              };
+                              const updated = { ...prev, [driver.id]: next };
+                              scheduleSave(driver.id, next);
+                              return updated;
+                            })
                           }
                           placeholder="0"
                         />
                       </td>
                       <td style={{ fontWeight: 700, color: pending < 0 ? "#b91c1c" : "#0f172a" }}>
-                        {Number.isFinite(pending) ? pending : 0}
+                        {Number.isFinite(pending) ? pending.toFixed(2) : "0"}
                       </td>
                     </tr>
                   );

@@ -76,6 +76,25 @@ export async function deleteVehicle(id) {
   return request(`/vehicles/${encodeURIComponent(id)}`, { method: "DELETE" });
 }
 
+export async function fetchCrms() {
+  return request("/crms");
+}
+
+export async function createCrm(payload) {
+  return request("/crms", { method: "POST", body: payload });
+}
+
+export async function updateCrm(id, payload) {
+  return request(`/crms/${encodeURIComponent(id)}`, {
+    method: "PATCH",
+    body: payload,
+  });
+}
+
+export async function deleteCrm(id) {
+  return request(`/crms/${encodeURIComponent(id)}`, { method: "DELETE" });
+}
+
 export async function fetchKmLogs(params = {}) {
   const search = new URLSearchParams();
   if (params.from) search.set("from", params.from);
@@ -109,4 +128,46 @@ export async function updateIssuedItem(id, payload) {
 
 export async function deleteIssuedItem(id) {
   return request(`/items/${id}`, { method: "DELETE" });
+}
+
+export async function fetchDriverPayouts(params = {}) {
+  const search = new URLSearchParams();
+  if (params.from) search.set("from", params.from);
+  if (params.to) search.set("to", params.to);
+  if (params.driverId) search.set("driverId", params.driverId);
+  const qs = search.toString();
+  const suffix = qs ? `?${qs}` : "";
+  return request(`/driver-payouts${suffix}`);
+}
+
+export async function upsertDriverPayout(payload) {
+  return request("/driver-payouts", { method: "POST", body: payload });
+}
+
+export async function fetchCashCollections(params = {}) {
+  const search = new URLSearchParams();
+  if (params.from) search.set("from", params.from);
+  if (params.to) search.set("to", params.to);
+  if (params.driverId) search.set("driverId", params.driverId);
+  const qs = search.toString();
+  const suffix = qs ? `?${qs}` : "";
+  return request(`/cash-collection${suffix}`);
+}
+
+export async function upsertCashCollection(payload) {
+  return request("/cash-collection", { method: "POST", body: payload });
+}
+
+export async function fetchQualityChecks(params = {}) {
+  const search = new URLSearchParams();
+  if (params.from) search.set("from", params.from);
+  if (params.to) search.set("to", params.to);
+  if (params.vehicleId) search.set("vehicleId", params.vehicleId);
+  const qs = search.toString();
+  const suffix = qs ? `?${qs}` : "";
+  return request(`/quality-checks${suffix}`);
+}
+
+export async function createQualityCheck(payload) {
+  return request("/quality-checks", { method: "POST", body: payload });
 }
